@@ -1,0 +1,44 @@
+module Native.Platform exposing
+    ( openURL, openAppSettings, setClipboard, getClipboard )
+
+{-| Common platform APIs: open a URL (RN `Linking.openURL`) and the clipboard (RN `Clipboard`).
+
+Each returns a `Task` you run with `Task.attempt`. The native side ships in `canopy/platform`:
+add it to the app's dependencies (`canopy-native build` fails with that hint otherwise).
+
+    Task.attempt (\_ -> Noop) (Native.Platform.openURL "https://canopy-lang.org")
+
+@docs openURL, openAppSettings, setClipboard, getClipboard
+
+-}
+
+import Json.Decode as Decode
+import Json.Encode as Encode
+import Native.Module as NM
+import Task exposing (Task)
+
+
+{-| Open a URL in the default handler (browser, mailto:, tel:, …). -}
+openURL : String -> Task NM.Error ()
+openURL url =
+    NM.call "Platform" "openURL" (Encode.object [ ( "url", Encode.string url ) ]) (Decode.succeed ())
+
+
+{-| Open the system settings page for this app (Android: App info, with its permissions, notifications
+and so on; iOS: the app's page in Settings). This is the way back after a user refused a runtime
+permission for good, because the system no longer shows its prompt. -}
+openAppSettings : Task NM.Error ()
+openAppSettings =
+    NM.call "Platform" "openAppSettings" (Encode.object []) (Decode.succeed ())
+
+
+{-| Write text to the system clipboard. -}
+setClipboard : String -> Task NM.Error ()
+setClipboard text =
+    NM.call "Platform" "setClipboard" (Encode.object [ ( "text", Encode.string text ) ]) (Decode.succeed ())
+
+
+{-| Read the current clipboard text (empty string if none). -}
+getClipboard : Task NM.Error String
+getClipboard =
+    NM.call "Platform" "getClipboard" (Encode.object []) (Decode.field "text" Decode.string)

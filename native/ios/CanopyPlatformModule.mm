@@ -8,6 +8,7 @@
 //
 // Wire contract (must match Native/Platform.can and PlatformModule.java):
 //   openURL      {url}    -> null
+//   openAppSettings {}    -> null   (UIApplicationOpenSettingsURLString) [MAC-VALIDATE]
 //   setClipboard {text}   -> null
 //   getClipboard {}       -> {text:<string>}
 
@@ -29,6 +30,7 @@
               callId:(NSString *)callId
             complete:(CanopyComplete)complete {
   BOOL known = [method isEqualToString:@"openURL"] ||
+               [method isEqualToString:@"openAppSettings"] ||
                [method isEqualToString:@"setClipboard"] ||
                [method isEqualToString:@"getClipboard"];
   if (!known) { return NO; }  // unknown method → dispatcher reports ModuleNotFound
@@ -51,6 +53,18 @@
                                  } else {
                                    CanopyReject(complete, @"rejected",
                                                 @"Platform.openURL: the system could not open the url");
+                                 }
+                               }];
+      } else if ([method isEqualToString:@"openAppSettings"]) {
+        NSURL *url = [NSURL URLWithString:UIApplicationOpenSettingsURLString];
+        [UIApplication.sharedApplication openURL:url
+                                         options:@{}
+                               completionHandler:^(BOOL success) {
+                                 if (success) {
+                                   CanopyResolveNull(complete);
+                                 } else {
+                                   CanopyReject(complete, @"rejected",
+                                                @"Platform.openAppSettings: the system could not open Settings");
                                  }
                                }];
       } else if ([method isEqualToString:@"setClipboard"]) {

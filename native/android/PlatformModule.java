@@ -7,6 +7,7 @@
 //
 // Wire contract (must match Native/Platform.can):
 //   openURL      {url}    -> null
+//   openAppSettings {}    -> null   (Settings.ACTION_APPLICATION_DETAILS_SETTINGS for this package)
 //   setClipboard {text}   -> null
 //   getClipboard {}       -> {text:<string>}
 
@@ -19,6 +20,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 
 import com.canopyhost.CanopyHostJni;
 import com.canopyhost.MainActivity;
@@ -37,6 +39,14 @@ public final class PlatformModule {
         switch (method) {
           case "openURL": {
             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(a.getString("url")));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(i);
+            resolve(callId, "null");
+            break;
+          }
+          case "openAppSettings": {
+            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", ctx.getPackageName(), null));
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(i);
             resolve(callId, "null");
