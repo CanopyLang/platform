@@ -2,21 +2,20 @@ module Test.Platform exposing (main)
 
 {-| Device-free contract tests for `Native.Platform`.
 
-A fake host (tests/external/fake-host.js) stands in for the canopy/native dispatcher, so these
-check the wire contract that `native/android/PlatformModule.java` and
-`native/ios/CanopyPlatformModule.mm` implement: module "Platform", the method names, the args
-JSON and the reply decoding. They also check the failure an app sees when the native module is
-not linked.
+`Native.Testing.Host` (canopy/native) stands in for the host dispatcher, so these check the wire
+contract that `native/android/PlatformModule.java` and `native/ios/CanopyPlatformModule.mm`
+implement: module "Platform", the method names, the args JSON and the reply decoding. They also
+check the failure an app sees when the native module is not linked.
 
-Run with:  canopy test tests/Test/Platform.can
+Run with:  canopy test tests/
 
 -}
 
-foreign import javascript "tests/external/fake-host.js" as FakeHost
-
 import Expect
+import Json.Encode as Encode
 import Native.Module as NM
 import Native.Platform as Platform
+import Native.Testing.Host as Host
 import Task exposing (Task)
 import Test exposing (Test, asyncTest, describe)
 
@@ -29,69 +28,39 @@ main =
         ]
 
 
-{-| Run `task` against a freshly installed fake host and return its result with the calls the
-host received. -}
-withFakeHost : Task NM.Error a -> Task Test.TestError ( Result NM.Error a, List String )
-withFakeHost task =
-    host FakeHost.install
-        |> Task.andThen (\_ -> outcome task)
-        |> Task.andThen (\result -> host FakeHost.calls |> Task.map (\log -> ( result, log )))
-        |> Task.andThen (\pair -> host FakeHost.uninstall |> Task.map (\_ -> pair))
+{-| The module as PlatformModule.java answers it; the clipboard reads back "round trip". -}
+routes : List Host.Route
+routes =
+    [ ( "Platform", "openURL", Host.okNull )
+    , ( "Platform", "openAppSettings", Host.okNull )
+    , ( "Platform", "setClipboard", Host.okNull )
+    , ( "Platform", "getClipboard", Host.ok (Encode.object [ ( "text", Encode.string "round trip" ) ]) )
+    ]
 
 
-{-| Run `task` with no host installed. -}
-withoutFakeHost : Task NM.Error a -> Task Test.TestError (Result NM.Error a)
-withoutFakeHost task =
-    host FakeHost.uninstall |> Task.andThen (\_ -> outcome task)
-
-
-{-| Capture a native call's success or failure as a value. -}
-outcome : Task NM.Error a -> Task Test.TestError (Result NM.Error a)
-outcome task =
-    Task.map Ok task |> Task.onError (Err >> Task.succeed)
-
-
-{-| Lift a fake-host step (which cannot fail) into the test's error type. -}
-host : Task Never a -> Task Test.TestError a
-host =
-    Task.mapError never
+expectRun : Task NM.Error a -> ( Result NM.Error a, List String ) -> Task Test.TestError Expect.Expectation
+expectRun task expected =
+    Host.run routes task
+        |> Task.map (Expect.equal expected)
+        |> Task.mapError never
 
 
 wireContract : Test
 wireContract =
     describe "wire contract"
         [ asyncTest "openURL sends {url} to Platform.openURL and succeeds on a null reply"
-            (withFakeHost (Platform.openURL "https://canopy-lang.org")
-                |> Task.map
-                    (Expect.equal
-                        ( Ok (), [ "Platform.openURL {\"url\":\"https://canopy-lang.org\"}" ] )
-                    )
+            (expectRun (Platform.openURL "https://canopy-lang.org")
+                ( Ok (), [ "Platform.openURL {\"url\":\"https://canopy-lang.org\"}" ] )
             )
         , asyncTest "openAppSettings sends {} to Platform.openAppSettings and succeeds on a null reply"
-            (withFakeHost Platform.openAppSettings
-                |> Task.map (Expect.equal ( Ok (), [ "Platform.openAppSettings {}" ] ))
-            )
+            (expectRun Platform.openAppSettings ( Ok (), [ "Platform.openAppSettings {}" ] ))
         , asyncTest "setClipboard sends {text} to Platform.setClipboard"
-            (withFakeHost (Platform.setClipboard "hello")
-                |> Task.map
-                    (Expect.equal
-                        ( Ok (), [ "Platform.setClipboard {\"text\":\"hello\"}" ] )
-                    )
-            )
+            (expectRun (Platform.setClipboard "hello") ( Ok (), [ "Platform.setClipboard {\"text\":\"hello\"}" ] ))
         , asyncTest "getClipboard sends {} and decodes the {text} reply"
-            (withFakeHost (Platform.setClipboard "round trip" |> Task.andThen (\_ -> Platform.getClipboard))
-                |> Task.map
-                    (Expect.equal
-                        ( Ok "round trip"
-                        , [ "Platform.setClipboard {\"text\":\"round trip\"}"
-                          , "Platform.getClipboard {}"
-                          ]
-                        )
-                    )
-            )
+            (expectRun Platform.getClipboard ( Ok "round trip", [ "Platform.getClipboard {}" ] ))
         , asyncTest "text with quotes and newlines is JSON-escaped, not hand-built"
-            (withFakeHost (Platform.setClipboard "a \"b\"\nc" |> Task.andThen (\_ -> Platform.getClipboard))
-                |> Task.map (Tuple.first >> Expect.equal (Ok "a \"b\"\nc"))
+            (expectRun (Platform.setClipboard "a \"b\"\nc")
+                ( Ok (), [ "Platform.setClipboard {\"text\":\"a \\\"b\\\"\\nc\"}" ] )
             )
         ]
 
@@ -100,15 +69,18 @@ withoutHost : Test
 withoutHost =
     describe "without the native module linked"
         [ asyncTest "openURL fails with ModuleNotFound \"Platform\""
-            (withoutFakeHost (Platform.openURL "x")
+            (Host.runWithoutHost (Platform.openURL "x")
                 |> Task.map (Expect.equal (Err (NM.ModuleNotFound "Platform")))
+                |> Task.mapError never
             )
         , asyncTest "openAppSettings fails with ModuleNotFound \"Platform\""
-            (withoutFakeHost Platform.openAppSettings
+            (Host.runWithoutHost Platform.openAppSettings
                 |> Task.map (Expect.equal (Err (NM.ModuleNotFound "Platform")))
+                |> Task.mapError never
             )
         , asyncTest "getClipboard fails with ModuleNotFound \"Platform\""
-            (withoutFakeHost Platform.getClipboard
+            (Host.runWithoutHost Platform.getClipboard
                 |> Task.map (Expect.equal (Err (NM.ModuleNotFound "Platform")))
+                |> Task.mapError never
             )
         ]

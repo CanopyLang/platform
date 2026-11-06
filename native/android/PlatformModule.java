@@ -5,7 +5,7 @@
 // they run on the MAIN thread (a main-looper Handler), then resolve back through the same
 // resolveModule hop.
 //
-// Wire contract (must match Native/Platform.can):
+// Wire contract (must match src/Native/Platform.can):
 //   openURL      {url}    -> null
 //   openAppSettings {}    -> null   (Settings.ACTION_APPLICATION_DETAILS_SETTINGS for this package)
 //   setClipboard {text}   -> null
@@ -22,7 +22,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 
-import com.canopyhost.CanopyHostJni;
+import com.canopyhost.ModuleReply;
 import com.canopyhost.MainActivity;
 
 import org.json.JSONObject;
@@ -41,7 +41,7 @@ public final class PlatformModule {
             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(a.getString("url")));
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(i);
-            resolve(callId, "null");
+            ModuleReply.ok(callId);
             break;
           }
           case "openAppSettings": {
@@ -49,13 +49,13 @@ public final class PlatformModule {
                 Uri.fromParts("package", ctx.getPackageName(), null));
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(i);
-            resolve(callId, "null");
+            ModuleReply.ok(callId);
             break;
           }
           case "setClipboard": {
             ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
             cm.setPrimaryClip(ClipData.newPlainText("canopy", a.getString("text")));
-            resolve(callId, "null");
+            ModuleReply.ok(callId);
             break;
           }
           case "getClipboard": {
@@ -66,31 +66,16 @@ public final class PlatformModule {
             }
             JSONObject out = new JSONObject();
             out.put("text", text == null ? "" : text.toString());
-            resolve(callId, out.toString());
+            ModuleReply.ok(callId, out.toString());
             break;
           }
           default:
-            reject(callId, "module_not_found", "Platform." + method);
+            ModuleReply.err(callId, "module_not_found", "Platform." + method);
         }
       } catch (Throwable t) {
-        reject(callId, "rejected", t.getClass().getSimpleName() + (t.getMessage() != null ? ": " + t.getMessage() : ""));
+        ModuleReply.err(callId, t);
       }
     });
-  }
-
-  private static void resolve(String callId, String resultJson) {
-    CanopyHostJni.resolveModule(callId, "", resultJson);
-  }
-
-  private static void reject(String callId, String code, String message) {
-    try {
-      JSONObject err = new JSONObject();
-      err.put("code", code);
-      err.put("message", message == null ? "" : message);
-      CanopyHostJni.resolveModule(callId, err.toString(), "");
-    } catch (Exception e) {
-      CanopyHostJni.resolveModule(callId, "{\"code\":\"rejected\"}", "");
-    }
   }
 
   private PlatformModule() {}

@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 (unreleased)
+
+- canopy/native 0.2.0 no longer exposes its copy of `Native.Platform` (CONSOLIDATION W2-4), so
+  this package is the only home of the module, and an app that imports it must depend on
+  `canopy/platform`. Requires canopy/native 0.2.0 or later.
+- `PlatformModule.java` completes every call through `com.canopyhost.ModuleReply` (W2-3); its
+  private resolve/reject copies are gone. No wire change.
+- The tests use `Native.Testing.Host` from canopy/native; `tests/external/fake-host.js` is gone.
+  8 tests.
+- README: the "Transition" section is gone, and the stale "CONSOLIDATION.md rule R1" reference
+  now names `canopy/native/plans/CONSOLIDATION.md`.
 
 - Added `openAppSettings : Task NM.Error ()`: opens this app's system settings page (Android
   `Settings.ACTION_APPLICATION_DETAILS_SETTINGS` with `package:<id>`; iOS
